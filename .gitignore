@@ -1,0 +1,5 @@
+dados_365day.json
+dados_365day_backup.json
+main_backup.py
+__pycache__/
+.venv/
