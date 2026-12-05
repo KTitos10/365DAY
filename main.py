@@ -1,12 +1,11 @@
 
 import flet as ft
 from datetime import date, timedelta
-from pathlib import Path
 import calendar
 import json
 
 
-def main(page: ft.Page):
+async def main(page: ft.Page):
     # CONFIGURAÇÃO
     page.title = "365DAY"
     page.bgcolor = "#F6F6F8"
@@ -19,7 +18,9 @@ def main(page: ft.Page):
     CINZENTO = "#777777"
     TEXTO = "#242424"
 
-    ficheiro_dados = Path(__file__).with_name("dados_365day.json")
+    # ARMAZENAMENTO NO NAVEGADOR / DISPOSITIVO
+    prefs = ft.SharedPreferences()
+    CHAVE_DADOS = "365day.dados"
 
     tenis = []
     utilizacao = {}
@@ -30,28 +31,28 @@ def main(page: ft.Page):
     pagina_atual = "Início"
 
     # CARREGAR DADOS
-    if ficheiro_dados.exists():
-        try:
-            dados = json.loads(
-                ficheiro_dados.read_text(encoding="utf-8")
-            )
+    try:
+        dados_guardados = await prefs.get(CHAVE_DADOS)
+
+        if dados_guardados:
+            dados = json.loads(dados_guardados)
             tenis = dados.get("tenis", [])
             utilizacao = dados.get("utilizacao", {})
             habitos = dados.get("habitos", [])
 
-        except (json.JSONDecodeError, OSError):
-            pass
+    except (json.JSONDecodeError, TypeError, ValueError):
+        pass
 
-    def guardar_dados():
+    async def guardar_dados():
         dados = {
             "tenis": tenis,
             "utilizacao": utilizacao,
             "habitos": habitos
         }
 
-        ficheiro_dados.write_text(
-            json.dumps(dados, ensure_ascii=False, indent=4),
-            encoding="utf-8"
+        await prefs.set(
+            CHAVE_DADOS,
+            json.dumps(dados, ensure_ascii=False)
         )
 
     # ELEMENTOS PRINCIPAIS
@@ -169,7 +170,6 @@ def main(page: ft.Page):
                 color=CINZENTO
             ),
 
-            # PROGRESSO DIÁRIO
             criar_cartao([
                 ft.Text(
                     "PROGRESSO DE HOJE",
@@ -208,7 +208,6 @@ def main(page: ft.Page):
                 ),
             ]),
 
-            # ESTATÍSTICAS
             ft.Row([
                 ft.Container(
                     content=ft.Column([
@@ -253,7 +252,6 @@ def main(page: ft.Page):
                 )
             ], spacing=10),
 
-            # TÉNIS DE HOJE
             criar_cartao([
                 ft.Text(
                     "TÉNIS DE HOJE",
@@ -279,7 +277,6 @@ def main(page: ft.Page):
                 ])
             ]),
 
-            # ATALHO PARA HÁBITOS
             ft.Row([
                 ft.Text(
                     "Os meus hábitos",
@@ -328,7 +325,7 @@ def main(page: ft.Page):
 
     # HÁBITOS
 
-    def adicionar_habito(e):
+    async def adicionar_habito(e):
         nome = campo_habito.value.strip()
 
         if not nome:
@@ -352,10 +349,10 @@ def main(page: ft.Page):
         campo_habito.value = ""
         campo_habito.error_text = None
 
-        guardar_dados()
+        await guardar_dados()
         mostrar_habitos()
 
-    def alterar_habito(nome, concluido):
+    async def alterar_habito(nome, concluido):
         hoje = date.today().isoformat()
 
         for habito in habitos:
@@ -368,16 +365,16 @@ def main(page: ft.Page):
                         habito["concluidos"].remove(hoje)
                 break
 
-        guardar_dados()
+        await guardar_dados()
         mostrar_habitos()
 
-    def apagar_habito(nome):
+    async def apagar_habito(nome):
         habitos[:] = [
             h for h in habitos
             if h["nome"] != nome
         ]
 
-        guardar_dados()
+        await guardar_dados()
         mostrar_habitos()
 
     def mostrar_habitos():
@@ -474,7 +471,7 @@ def main(page: ft.Page):
 
     # TÉNIS
 
-    def adicionar_tenis(e):
+    async def adicionar_tenis(e):
         nome = campo_nome.value.strip()
 
         if not nome:
@@ -491,14 +488,14 @@ def main(page: ft.Page):
         campo_nome.value = ""
         campo_nome.error_text = None
 
-        guardar_dados()
+        await guardar_dados()
         mostrar_tenis()
 
-    def selecionar_tenis(e):
+    async def selecionar_tenis(e):
         hoje = date.today().isoformat()
         utilizacao[hoje] = e.control.data
 
-        guardar_dados()
+        await guardar_dados()
         mostrar_tenis()
 
     def mostrar_tenis():
@@ -675,7 +672,6 @@ def main(page: ft.Page):
                 )
 
                 selecionado = dia == data_selecionada
-
                 texto_dia = str(numero)
 
                 if tem_atividade:
@@ -706,7 +702,6 @@ def main(page: ft.Page):
                 ft.Row(botoes, spacing=2)
             )
 
-        # INFORMAÇÃO DO DIA
         chave_escolhida = data_selecionada.isoformat()
 
         informacao = [
@@ -738,8 +733,10 @@ def main(page: ft.Page):
 
             if not habitos:
                 informacao.append(
-                    ft.Text("Ainda não tens hábitos criados.",
-                            color=CINZENTO)
+                    ft.Text(
+                        "Ainda não tens hábitos criados.",
+                        color=CINZENTO
+                    )
                 )
 
             for habito in habitos:
